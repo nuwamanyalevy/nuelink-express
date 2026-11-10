@@ -32,12 +32,16 @@ db.exec(`
 const adminEmail = process.env.ADMIN_EMAIL;
 const adminPassword = process.env.ADMIN_PASSWORD;
 if (adminEmail && adminPassword) {
-  const exists = db.prepare('SELECT id FROM users WHERE email = ?').get(adminEmail);
+  const exists = db.prepare('SELECT id, password_hash, role FROM users WHERE email = ?').get(adminEmail);
   if (!exists) {
     db.prepare(
       'INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)'
     ).run('Administrator', adminEmail, bcrypt.hashSync(adminPassword, 10), 'admin');
     console.log('Admin account created:', adminEmail);
+  } else if (exists.role === 'admin' && !bcrypt.compareSync(adminPassword, exists.password_hash)) {
+    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?')
+      .run(bcrypt.hashSync(adminPassword, 10), exists.id);
+    console.log('Admin password updated from settings');
   }
 }
 
