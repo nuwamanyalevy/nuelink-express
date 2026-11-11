@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../saved_login.dart';
 import 'register_screen.dart';
-import 'save_login_dialog.dart';
 
 class LoginScreen extends StatefulWidget {
   final void Function(Session) onAuthed;
@@ -27,7 +26,6 @@ class _LoginScreenState extends State<LoginScreen> {
     _loadSaved();
   }
 
-  /// nuelink@gmail.com -> n***k@gmail.com
   String _mask(String email) {
     final at = email.indexOf('@');
     if (at <= 0) return '***';
@@ -37,7 +35,6 @@ class _LoginScreenState extends State<LoginScreen> {
     return '${local[0]}***${local[local.length - 1]}$domain';
   }
 
-  // The saved details are only remembered in memory here, never put in the boxes.
   Future<void> _loadSaved() async {
     final s = await SavedLogin.load();
     if (s == null || !mounted) return;
@@ -76,15 +73,6 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  Future<void> _offerToSave() async {
-    final email = _email.text.trim();
-    final saved = _saved;
-    if (saved != null && saved.email == email && saved.password == _password.text) return;
-    if (!mounted) return;
-    final yes = await askToSaveLogin(context, email);
-    if (yes == true) await SavedLogin.save(email, _password.text);
-  }
-
   Future<void> _submit() async {
     if (!_form.currentState!.validate()) return;
     setState(() {
@@ -93,7 +81,6 @@ class _LoginScreenState extends State<LoginScreen> {
     });
     try {
       final s = await Api.login(_email.text, _password.text);
-      await _offerToSave();
       widget.onAuthed(s);
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -114,6 +101,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final theme = Theme.of(context);
     final saved = _saved;
     return Scaffold(
+      appBar: AppBar(title: const Text('Log in')),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -125,7 +113,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Icon(Icons.storefront, size: 64, color: theme.colorScheme.primary),
+                    Icon(Icons.storefront, size: 48, color: theme.colorScheme.primary),
                     const SizedBox(height: 8),
                     Text('NueLink Express',
                         textAlign: TextAlign.center,
@@ -133,7 +121,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(height: 4),
                     Text('Buy and sell, paid by mobile money',
                         textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
-                    const SizedBox(height: 28),
+                    const SizedBox(height: 20),
                     if (saved != null && saved.password != null) ...[
                       Card(
                         child: Padding(
@@ -145,9 +133,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 children: [
                                   Icon(Icons.verified_user_outlined, color: theme.colorScheme.primary),
                                   const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Text('Saved login on this device\n${_mask(saved.email)}'),
-                                  ),
+                                  Expanded(child: Text('Saved login on this device\n${_mask(saved.email)}')),
                                 ],
                               ),
                               const SizedBox(height: 12),
@@ -163,9 +149,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                       const SizedBox(height: 16),
-                      Center(
-                        child: Text('or log in with another account', style: theme.textTheme.bodySmall),
-                      ),
+                      Center(child: Text('or log in with another account', style: theme.textTheme.bodySmall)),
                       const SizedBox(height: 12),
                     ],
                     TextFormField(
@@ -205,11 +189,15 @@ class _LoginScreenState extends State<LoginScreen> {
                             : const Text('Log in'),
                       ),
                     ),
-                    TextButton(
+                    const SizedBox(height: 8),
+                    OutlinedButton(
                       onPressed: () => Navigator.of(context).push(
                         MaterialPageRoute(builder: (_) => RegisterScreen(onAuthed: widget.onAuthed)),
                       ),
-                      child: const Text('Create an account'),
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: Text('Create a new account'),
+                      ),
                     ),
                     if (saved != null)
                       TextButton.icon(

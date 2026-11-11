@@ -15,8 +15,8 @@ function normalisePhone(raw) {
   if (!n) return null;
   const prefix = n.slice(3, 5);
   let network = null;
-  if (['77', '78', '76', '39'].includes(prefix)) network = 'mtn';
-  if (['70', '75', '74', '20'].includes(prefix)) network = 'airtel';
+  if (['77', '78', '76', '79', '39'].includes(prefix)) network = 'mtn';
+  if (['70', '75', '74', '73', '20'].includes(prefix)) network = 'airtel';
   return network ? { phone: n, network } : null;
 }
 

@@ -8,37 +8,59 @@ import '../products_api.dart';
 import '../widgets.dart';
 import 'cart_screen.dart';
 import 'favourites_screen.dart';
+import 'info_pages.dart';
 import 'orders_screen.dart';
 import 'product_detail_screen.dart';
 
+/// The home page: the marketplace. [session] is null for a guest.
 class BuyerScreen extends StatefulWidget {
-  final Session session;
+  final Session? session;
+  final Cart cart;
+  final String? notice;
+  final void Function(String message, String? Function() after) onNeedLogin;
+  final void Function({bool register, String role}) onOpenAuth;
+  final VoidCallback onSell;
   final VoidCallback onLogout;
-  const BuyerScreen({super.key, required this.session, required this.onLogout});
+  const BuyerScreen({
+    super.key,
+    required this.session,
+    required this.cart,
+    this.notice,
+    required this.onNeedLogin,
+    required this.onOpenAuth,
+    required this.onSell,
+    required this.onLogout,
+  });
 
   @override
   State<BuyerScreen> createState() => _BuyerScreenState();
 }
 
 class _BuyerScreenState extends State<BuyerScreen> {
-  final _cart = Cart();
-  late final Favourites _favs = Favourites(widget.session.id);
+  late final Favourites _favs = Favourites(widget.session?.id ?? 0);
   final _search = TextEditingController();
   Timer? _debounce;
   late Future<List<Listing>> _future;
+
+  bool get _signedIn => widget.session != null;
 
   @override
   void initState() {
     super.initState();
     _future = CatalogApi.search();
     _favs.load();
+    final note = widget.notice;
+    if (note != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _toast(note);
+      });
+    }
   }
 
   @override
   void dispose() {
     _debounce?.cancel();
     _search.dispose();
-    _cart.dispose();
     _favs.dispose();
     super.dispose();
   }
@@ -61,32 +83,103 @@ class _BuyerScreenState extends State<BuyerScreen> {
       ..showSnackBar(SnackBar(content: Text(msg), duration: const Duration(seconds: 2)));
   }
 
+  /// Signed in: do it now. Guest: ask them to sign in, then do it.
+  void _guard(String message, String? Function() action, {bool repeat = true}) {
+    if (_signedIn) {
+      final note = action();
+      if (note != null) _toast(note);
+    } else {
+      final String? Function() next = repeat ? action : () => null;
+      widget.onNeedLogin(message, next);
+    }
+  }
+
   void _quickAdd(Product p) {
-    final ok = _cart.add(p);
-    _toast(ok ? '${p.name} added to cart' : 'No more stock available for ${p.name}');
+    _guard('Sign in to continue your purchase.', () {
+      final ok = widget.cart.add(p);
+      return ok ? '${p.name} added to cart' : 'No more stock available for ${p.name}';
+    });
   }
 
   void _openDetail(Listing l) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => ProductDetailScreen(listing: l, cart: _cart, favs: _favs),
-      ),
-    );
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => ProductDetailScreen(listing: l, cart: widget.cart, favs: _favs, guard: _guard),
+    ));
   }
 
   void _openCart() {
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => CartScreen(cart: _cart, token: widget.session.token)));
-  }
-
-  void _openOrders() {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => OrdersScreen(token: widget.session.token)),
-    );
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => CartScreen(cart: widget.cart, token: widget.session?.token ?? ''),
+    ));
   }
 
   void _openFavourites() {
+    if (!_signedIn) {
+      widget.onNeedLogin('Sign in to see your favourites.', () => null);
+      return;
+    }
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => FavouritesScreen(favs: _favs, cart: _cart)),
+      MaterialPageRoute(builder: (_) => FavouritesScreen(favs: _favs, cart: widget.cart)),
+    );
+  }
+
+  void _openOrders() {
+    final s = widget.session;
+    if (s == null) {
+      widget.onNeedLogin('Sign in to see your orders.', () => null);
+      return;
+    }
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => OrdersScreen(token: s.token)));
+  }
+
+  void _push(Widget page) {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+  }
+
+  void _onMenu(String value) {
+    switch (value) {
+      case 'login':
+        widget.onOpenAuth();
+      case 'register':
+        widget.onOpenAuth(register: true);
+      case 'orders':
+        _openOrders();
+      case 'sell':
+        widget.onSell();
+      case 'info':
+        _push(const InfoScreen());
+      case 'about':
+        _push(const AboutScreen());
+      case 'faq':
+        _push(const FaqScreen());
+      case 'logout':
+        widget.onLogout();
+    }
+  }
+
+  Widget _menu() {
+    return PopupMenuButton<String>(
+      tooltip: 'Menu',
+      icon: const Icon(Icons.menu),
+      onSelected: _onMenu,
+      itemBuilder: (context) => [
+        if (!_signedIn) ...[
+          const PopupMenuItem(value: 'login', child: Text('Log in')),
+          const PopupMenuItem(value: 'register', child: Text('Create account')),
+          const PopupMenuDivider(),
+        ] else ...[
+          const PopupMenuItem(value: 'orders', child: Text('My orders')),
+          const PopupMenuDivider(),
+        ],
+        const PopupMenuItem(value: 'sell', child: Text('Sell on NueLink Express')),
+        const PopupMenuItem(value: 'info', child: Text('Info')),
+        const PopupMenuItem(value: 'about', child: Text('About us')),
+        const PopupMenuItem(value: 'faq', child: Text('FAQs')),
+        if (_signedIn) ...[
+          const PopupMenuDivider(),
+          const PopupMenuItem(value: 'logout', child: Text('Log out')),
+        ],
+      ],
     );
   }
 
@@ -100,7 +193,10 @@ class _BuyerScreenState extends State<BuyerScreen> {
           shape: const CircleBorder(),
           child: InkWell(
             customBorder: const CircleBorder(),
-            onTap: () => _favs.toggle(p.id),
+            onTap: () => _guard('Sign in to save favourites.', () {
+              _favs.toggle(p.id);
+              return null;
+            }, repeat: false),
             child: Padding(
               padding: const EdgeInsets.all(6),
               child: Icon(
@@ -171,11 +267,6 @@ class _BuyerScreenState extends State<BuyerScreen> {
       appBar: AppBar(
         title: const Text('NueLink Express'),
         actions: [
-          IconButton(
-            tooltip: 'My orders',
-            icon: const Icon(Icons.receipt_long_outlined),
-            onPressed: _openOrders,
-          ),
           ListenableBuilder(
             listenable: _favs,
             builder: (context, _) => IconButton(
@@ -189,26 +280,28 @@ class _BuyerScreenState extends State<BuyerScreen> {
             ),
           ),
           ListenableBuilder(
-            listenable: _cart,
+            listenable: widget.cart,
             builder: (context, _) => IconButton(
               tooltip: 'Cart',
               onPressed: _openCart,
               icon: Badge(
-                isLabelVisible: _cart.count > 0,
-                label: Text('${_cart.count}'),
+                isLabelVisible: widget.cart.count > 0,
+                label: Text('${widget.cart.count}'),
                 child: const Icon(Icons.shopping_cart_outlined),
               ),
             ),
           ),
-          IconButton(icon: const Icon(Icons.logout), tooltip: 'Log out', onPressed: widget.onLogout),
+          _menu(),
         ],
       ),
       body: Column(
         children: [
-          const WelcomeBanner(
+          WelcomeBanner(
             title: 'Welcome to NueLink Express',
-            text: 'Browse products from independent sellers, add what you like to your cart '
-                'and pay safely with mobile money.',
+            text: _signedIn
+                ? 'Browse products from independent sellers, add what you like to your cart '
+                    'and pay safely with mobile money.'
+                : 'Browse products from independent sellers. You only sign in when you are ready to buy.',
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),

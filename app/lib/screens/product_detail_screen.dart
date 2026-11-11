@@ -5,12 +5,21 @@ import '../favourites.dart';
 import '../products_api.dart';
 import '../widgets.dart';
 
+/// Runs [action] now for a signed-in user, or asks a guest to sign in first.
+typedef Guard = void Function(String message, String? Function() action, {bool repeat});
+
 class ProductDetailScreen extends StatefulWidget {
   final Listing listing;
   final Cart cart;
   final Favourites favs;
-  const ProductDetailScreen(
-      {super.key, required this.listing, required this.cart, required this.favs});
+  final Guard? guard;
+  const ProductDetailScreen({
+    super.key,
+    required this.listing,
+    required this.cart,
+    required this.favs,
+    this.guard,
+  });
 
   @override
   State<ProductDetailScreen> createState() => _ProductDetailScreenState();
@@ -19,15 +28,26 @@ class ProductDetailScreen extends StatefulWidget {
 class _ProductDetailScreenState extends State<ProductDetailScreen> {
   int _qty = 1;
 
+  void _run(String message, String? Function() action, {bool repeat = true}) {
+    final g = widget.guard;
+    if (g != null) {
+      g(message, action, repeat: repeat);
+      return;
+    }
+    final note = action();
+    if (note != null) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(note), duration: const Duration(seconds: 2)));
+    }
+  }
+
   void _add() {
     final p = widget.listing.product;
-    final ok = widget.cart.add(p, qty: _qty);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        content: Text(ok ? 'Added to cart' : 'No more stock available'),
-        duration: const Duration(seconds: 2),
-      ));
+    _run('Sign in to continue your purchase.', () {
+      final ok = widget.cart.add(p, qty: _qty);
+      return ok ? 'Added to cart' : 'No more stock available';
+    });
   }
 
   @override
@@ -48,7 +68,10 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                   fav ? Icons.favorite : Icons.favorite_border,
                   color: fav ? Colors.red.shade200 : null,
                 ),
-                onPressed: () => widget.favs.toggle(p.id),
+                onPressed: () => _run('Sign in to save favourites.', () {
+                  widget.favs.toggle(p.id);
+                  return null;
+                }, repeat: false),
               );
             },
           ),

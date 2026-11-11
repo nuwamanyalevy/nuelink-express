@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 import '../api.dart';
-import '../saved_login.dart';
-import 'save_login_dialog.dart';
 
 class RegisterScreen extends StatefulWidget {
   final void Function(Session) onAuthed;
-  const RegisterScreen({super.key, required this.onAuthed});
+  final String initialRole; // 'buyer' or 'seller'
+  const RegisterScreen({super.key, required this.onAuthed, this.initialRole = 'buyer'});
 
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
@@ -17,7 +16,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _email = TextEditingController();
   final _phone = TextEditingController();
   final _password = TextEditingController();
-  String _role = 'buyer';
+  late String _role = widget.initialRole;
   bool _loading = false;
   String? _error;
 
@@ -35,13 +34,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         password: _password.text,
         role: _role,
       );
-      if (mounted) {
-        final email = _email.text.trim();
-        final yes = await askToSaveLogin(context, email);
-        if (yes == true) await SavedLogin.save(email, _password.text);
-      }
       widget.onAuthed(s);
-      if (mounted) Navigator.of(context).pop();
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } finally {
@@ -103,7 +96,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       keyboardType: TextInputType.phone,
                       decoration: const InputDecoration(
                           labelText: 'Mobile money phone number', border: OutlineInputBorder()),
-                      validator: (v) => (v == null || v.trim().length < 9) ? 'Enter a valid phone number' : null,
+                      validator: (v) {
+                        final d = (v ?? '').replaceAll(RegExp(r'[\s\-+()]'), '');
+                        final ok = RegExp(r'^0\d{9}$').hasMatch(d) || RegExp(r'^256\d{9}$').hasMatch(d);
+                        return ok ? null : 'Enter a 10-digit number, e.g. 0772123456';
+                      },
                     ),
                     const SizedBox(height: 16),
                     TextFormField(

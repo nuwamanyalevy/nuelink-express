@@ -173,8 +173,6 @@ class _PaymentDialogState extends State<_PaymentDialog> {
             const LinearProgressIndicator(),
             const SizedBox(height: 8),
             Text('Waiting for your approval...', style: theme.textTheme.bodySmall),
-            const SizedBox(height: 8),
-            Text('Test mode: no real money is moved.', style: theme.textTheme.bodySmall),
           ],
         );
       case _Stage.paid:
@@ -187,8 +185,6 @@ class _PaymentDialogState extends State<_PaymentDialog> {
             const SizedBox(height: 12),
             Text('Order #${_order?.id} - ${ugx(_amount)}\n\nYou can follow it under My orders.',
                 textAlign: TextAlign.center),
-            const SizedBox(height: 8),
-            Text('Test mode: no real money was moved.', style: theme.textTheme.bodySmall),
           ],
         );
       case _Stage.failed:
